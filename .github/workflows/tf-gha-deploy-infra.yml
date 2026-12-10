@@ -18,28 +18,26 @@ jobs:
   verify-authentication:
     if: inputs.mode == 'verify' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    permissions:
-      id-token: write
+    permissions: {}
     steps:
-      - name: Authenticate to Azure with OIDC
+      - name: Authenticate to Azure with service principal credentials
         uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2.3.1
         with:
-          client-id: ${{ secrets.ARM_CLIENT_ID }}
-          tenant-id: ${{ secrets.ARM_TENANT_ID }}
-          allow-no-subscriptions: true
-      - name: Verify token exchange and check subscription access
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+      - name: Verify the configured subscription
         env:
           SUBSCRIPTION_ID: ${{ secrets.ARM_SUBSCRIPTION_ID }}
         run: |
           az account get-access-token --resource-type arm --output none
-          echo "Azure accepted the GitHub OIDC token."
-          subscriptions=$(az account list --all --query '[].id' --output tsv)
+          authenticated_subscription=$(az account show --query id --output tsv)
           if [[ -z "$SUBSCRIPTION_ID" ]]; then
-            echo "::warning::ARM_SUBSCRIPTION_ID is not configured."
-          elif grep -Fxiq -- "$SUBSCRIPTION_ID" <<< "$subscriptions"; then
-            echo "The configured Azure subscription is visible to this identity."
+            echo "::error::ARM_SUBSCRIPTION_ID is not configured."
+            exit 1
+          elif [[ "${authenticated_subscription,,}" == "${SUBSCRIPTION_ID,,}" ]]; then
+            echo "Service principal authentication and target subscription verified."
           else
-            echo "::warning::The configured Azure subscription is not visible to this identity. Deployment authorization was not verified."
+            echo "::error::AZURE_CREDENTIALS authenticated to a different subscription than ARM_SUBSCRIPTION_ID."
+            exit 1
           fi
 
   deploy:
@@ -47,15 +45,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write
     concurrency:
       group: terraform-infrastructure
       cancel-in-progress: false
     env:
-      ARM_CLIENT_ID: ${{ secrets.ARM_CLIENT_ID }}
-      ARM_TENANT_ID: ${{ secrets.ARM_TENANT_ID }}
-      ARM_SUBSCRIPTION_ID: ${{ secrets.ARM_SUBSCRIPTION_ID }}
-      ARM_USE_OIDC: 'true'
+      ARM_USE_CLI: 'true'
+      ARM_USE_OIDC: 'false'
       ARM_USE_AZUREAD: 'true'
       TF_IN_AUTOMATION: 'true'
     steps:
@@ -70,7 +65,7 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check PyYAML==6.0.3
           python .github/scripts/read-infra-config.py config-infra-prod.yml
-      - name: Check deployment credentials
+      - name: Check deployment configuration and collector credentials
         env:
           ENABLE_MONITORING: ${{ steps.config.outputs.enable_monitoring }}
           ADX_COLLECTOR_CLIENT_ID: ${{ secrets.ADX_COLLECTOR_CLIENT_ID }}
@@ -79,12 +74,6 @@ jobs:
           ADX_COLLECTOR_SECRET_VERSION: ${{ vars.ADX_COLLECTOR_SECRET_VERSION || '1' }}
         run: |
           uuid='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-          for name in ARM_CLIENT_ID ARM_TENANT_ID ARM_SUBSCRIPTION_ID; do
-            if [[ ! "${!name}" =~ $uuid ]]; then
-              echo "::error::$name must be configured as a UUID."
-              exit 1
-            fi
-          done
           if [[ "$ENABLE_MONITORING" == 'true' ]]; then
             for name in ADX_COLLECTOR_CLIENT_ID ADX_COLLECTOR_TENANT_ID; do
               if [[ ! "${!name}" =~ $uuid ]]; then
@@ -92,7 +81,7 @@ jobs:
                 exit 1
               fi
             done
-            if [[ "${ADX_COLLECTOR_CLIENT_ID,,}" == "${ARM_CLIENT_ID,,}" || -z "$ADX_COLLECTOR_CLIENT_SECRET" ]]; then
+            if [[ -z "$ADX_COLLECTOR_CLIENT_SECRET" ]]; then
               echo "::error::Monitoring requires a separate ADX collector identity and its client secret."
               exit 1
             fi
@@ -101,12 +90,10 @@ jobs:
               exit 1
             fi
           fi
-      - name: Authenticate to Azure with OIDC
+      - name: Authenticate to Azure with service principal credentials
         uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2.3.1
         with:
-          client-id: ${{ secrets.ARM_CLIENT_ID }}
-          tenant-id: ${{ secrets.ARM_TENANT_ID }}
-          subscription-id: ${{ secrets.ARM_SUBSCRIPTION_ID }}
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
           terraform_version: ${{ steps.config.outputs.terraform_version }}

@@ -5,20 +5,20 @@
 ## Terraform infrastructure workflow
 
 In **Actions → tf-gha-deploy-infra.yml → Run workflow**, select `main`.
-The default, **verify**, uses GitHub OIDC to sign in to Azure and checks whether
-the configured subscription is visible. It does not access Terraform state or
-change Azure resources. A successful sign-in does not prove deployment permissions.
+The default, **verify**, uses the service principal credentials in the
+`AZURE_CREDENTIALS` Actions secret and verifies that the login targets the
+subscription in `ARM_SUBSCRIPTION_ID`. It does not access Terraform state or
+change Azure resources.
 Select **deploy** explicitly to plan and apply the configuration in `config-infra-prod.yml`.
 
-Set the GitHub Actions repository secrets `ARM_CLIENT_ID`, `ARM_TENANT_ID`,
-and `ARM_SUBSCRIPTION_ID` to the deployment application's client ID, directory
-ID, and target subscription ID. Its Microsoft Entra app registration needs a
-[federated identity credential](https://learn.microsoft.com/azure/developer/github/connect-from-azure-openid-connect)
-with issuer `https://token.actions.githubusercontent.com`, audience
-`api://AzureADTokenExchange`, and the exact GitHub OIDC subject for `main`.
-Use the repository's subject format (including immutable owner/repository IDs
-if enabled), not the Azure upstream repository's subject. This workflow does
-not use `ARM_CLIENT_SECRET` or `AZURE_CREDENTIALS`.
+Set `AZURE_CREDENTIALS` to the complete, valid JSON output from
+`az ad sp create-for-rbac --json-auth`, and set `ARM_SUBSCRIPTION_ID` to that
+credential's subscription. `ARM_CLIENT_ID`, `ARM_CLIENT_SECRET`, and
+`ARM_TENANT_ID` are not used by this workflow's authentication. The JSON
+contains a long-lived client secret: never commit it, print it in workflow
+logs, or share it. This existing secret-based login does not require GitHub
+OIDC federation. Migrating to OIDC later requires a federated credential on
+the app registration associated with the same client ID.
 
 Before the first Deploy run, have an Azure administrator:
 
