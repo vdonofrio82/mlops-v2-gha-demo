@@ -9,7 +9,8 @@ The default, **verify**, uses the service principal credentials in the
 `AZURE_CREDENTIALS` Actions secret and verifies that the login targets the
 subscription in `ARM_SUBSCRIPTION_ID`. It does not access Terraform state or
 change Azure resources.
-Select **deploy** explicitly to plan and apply the configuration in `config-infra-prod.yml`.
+Select **plan** to preview Terraform changes without applying them. Select
+**deploy** explicitly to plan and apply the configuration in `config-infra-prod.yml`.
 
 Set `AZURE_CREDENTIALS` to the complete, valid JSON output from
 `az ad sp create-for-rbac --json-auth`, and set `ARM_SUBSCRIPTION_ID` to that
