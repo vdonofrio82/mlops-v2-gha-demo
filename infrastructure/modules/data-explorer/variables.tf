@@ -35,11 +35,29 @@ variable "key_vault_id" {
 }
 
 variable "enable_monitoring" {
-  description = "Variable to enable or disable AML compute cluster"
+  type        = bool
+  description = "Whether to provision ADX monitoring"
   default     = false
 }
 
+variable "client_id" {
+  type        = string
+  description = "Application ID of the ADX collector"
+}
+
+variable "tenant_id" {
+  type        = string
+  description = "Tenant of the ADX collector"
+}
+
 variable "client_secret" {
-  description = "client secret"
-  default     = false
+  type        = string
+  description = "Password of the ADX collector"
+  sensitive   = true
+  ephemeral   = true
+}
+
+variable "secret_version" {
+  type        = number
+  description = "Increment when rotating the collector password"
 }

@@ -1,18 +1,16 @@
 terraform {
-  backend "azurerm" {} 
+  required_version = ">= 1.11, < 2.0"
+
+  backend "azurerm" {}
   required_providers {
     azurerm = {
-      version = "= 2.99.0"
+      source  = "hashicorp/azurerm"
+      version = "= 4.55.0"
     }
   }
 }
 
 provider "azurerm" {
   features {}
-}
-
-data "azurerm_client_config" "current" {}
-
-data "http" "ip" {
-  url = "https://ifconfig.me"
+  resource_provider_registrations = "none"
 }
